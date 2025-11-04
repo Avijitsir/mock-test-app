@@ -30,7 +30,8 @@ let questionTimerInterval;
 const questionTimeLimit = 30;
 let questionTimeLeft;
 let userName = ''; // ব্যবহারকারীর নাম সংরক্ষণের জন্য ভেরিয়েবল
-const passMarkPercentage = 60; // Changed to 60%
+let quizAttemptKey = null; // প্রতিটি কুইজ প্রচেষ্টার জন্য একটি ইউনিক কী
+const passMarkPercentage = 60;
 
 // DOM Elements
 const splashScreen = document.getElementById('splashScreen');
@@ -38,6 +39,8 @@ const nameInputScreen = document.getElementById('nameInputScreen');
 const userNameInput = document.getElementById('userNameInput');
 const proceedToStartScreenButton = document.getElementById('proceedToStartScreenButton');
 const nameInputMessage = document.getElementById('nameInputMessage');
+
+const checkScoresButton = document.getElementById('checkScoresButton');
 
 const startScreen = document.getElementById('startScreen');
 const startButton = document.getElementById('startButton');
@@ -52,6 +55,12 @@ const resultScreen = document.getElementById('resultScreen');
 const resultSummary = document.getElementById('resultSummary');
 const detailedAnswersContainer = document.getElementById('detailedAnswersContainer');
 
+// --- নতুন DOM Elements ---
+const personalScoresSection = document.getElementById('personalScoresSection');
+const personalScoresTitle = document.getElementById('personalScoresTitle');
+const personalScoresList = document.getElementById('personalScoresList');
+// --- নতুন DOM Elements শেষ ---
+
 const scoreDisplayElem = document.getElementById('scoreDisplay');
 const questionIndexDisplayElem = document.getElementById('questionIndexDisplay');
 
@@ -64,7 +73,7 @@ const submitButton = document.getElementById('submitButton');
 
 const questionTimerTextElem = document.getElementById('questionTimer');
 const progressRingBar = document.querySelector('.progress-ring-bar');
-const circumference = 2 * Math.PI * 35; // r=35 in style.css, but this must match
+const circumference = 2 * Math.PI * 35;
 progressRingBar.style.strokeDasharray = circumference;
 progressRingBar.style.strokeDashoffset = circumference;
 
@@ -74,61 +83,52 @@ const showAllAnswersButton = document.getElementById('showAllAnswersButton');
 const showCorrectAnswersButton = document.getElementById('showCorrectAnswersButton');
 const showWrongAnswersButton = document.getElementById('showWrongAnswersButton');
 const showSkippedQuestionsButton = document.getElementById('showSkippedQuestionsButton');
-const backToResultsButton = document.getElementById('backToResultsButton'); // Back button
+const backToResultsButton = document.getElementById('backToResultsButton');
 const detailedAnswersTitle = document.getElementById('detailedAnswersTitle');
 const questionsList = document.getElementById('questionsList');
 
 
-// --- নতুন স্প্ল্যাশ স্ক্রিন লজিক (Firebase সহ) ---
+// --- স্প্ল্যাশ স্ক্রিন লজিক ---
 window.addEventListener('DOMContentLoaded', (event) => {
     if (QUIZ_ID) {
-        // যদি Quiz ID থাকে, তবেই কুইজ লোড করার চেষ্টা করুন
         fetchQuizDataAndShowSplash();
     } else {
-        // QUIZ_ID না থাকলে error message দেখান
         document.body.innerHTML = "<h1>Error: কোনো কুইজ নির্বাচন করা হয়নি। <br> URL-এ ?quiz=QUIZ_ID যোগ করুন।</h1>";
         splashScreen.style.display = 'none';
     }
 });
 
 function fetchQuizDataAndShowSplash() {
-    // Firebase থেকে কুইজের ডেটা আনুন
     database.ref('quizzes/' + QUIZ_ID).once('value', (snapshot) => {
         const quizData = snapshot.val();
-
         if (quizData && quizData.questions) {
-            // যদি কুইজ পাওয়া যায়
-            questions = quizData.questions; // গ্লোবাল 'questions' অ্যারেতে ডেটা রাখুন
+            questions = quizData.questions;
             
-            // স্টার্ট স্ক্রিনের তথ্য আপডেট করুন
-            document.getElementById('startScreen').querySelector('h1').textContent = quizData.title || "Quiz"; // Firebase থেকে title
+            document.getElementById('startScreen').querySelector('h1').textContent = quizData.title || "Quiz";
             totalQuestionsInfo.textContent = questions.length;
             fullMarksInfo.textContent = questions.length;
             timeLimitInfo.textContent = Math.ceil(questions.length * questionTimeLimit / 60);
 
-            // এখন স্প্ল্যাশ স্ক্রিন দেখান
             splashScreen.classList.add('active');
             setTimeout(() => {
                 splashScreen.classList.remove('active');
-                startScreen.classList.add('active'); // Start screen দেখান
+                startScreen.classList.add('active');
             }, 2000);
-
         } else {
-            // যদি Firebase-এ ওই QUIZ_ID-তে কোনো ডেটা না পাওয়া যায়
             document.body.innerHTML = `<h1>Error: '${QUIZ_ID}' নামের কোনো কুইজ খুঁজে পাওয়া যায়নি।</h1>`;
-            splashScreen.style.display = 'none'; // স্প্ল্যাশ হাইড করুন
+            splashScreen.style.display = 'none';
         }
     }).catch((error) => {
         console.error("Firebase থেকে ডেটা লোড করতে সমস্যা:", error);
         document.body.innerHTML = "<h1>Error: কুইজ লোড করা যায়নি। সার্ভার বা ডাটাবেস চেক করুন।</h1>";
-        splashScreen.style.display = 'none';
     });
 }
-
 
 // --- Event Listeners ---
 proceedToStartScreenButton.addEventListener('click', validateNameAndStartQuiz);
 startButton.addEventListener('click', showNameInputScreen);
+
+checkScoresButton.addEventListener('click', validateNameAndShowScores); // <-- নতুন লিসেনার
 
 nextButton.addEventListener('click', handleNextQuestion);
 skipButton.addEventListener('click', handleSkipQuestion);
@@ -140,8 +140,8 @@ showWrongAnswersButton.addEventListener('click', () => displayDetailedQuestions(
 showSkippedQuestionsButton.addEventListener('click', () => displayDetailedQuestions('skipped'));
 backToResultsButton.addEventListener('click', backToSummaryScreen);
 
+// --- ফাংশনসমূহ ---
 
-// Function to shuffle an array (Fisher-Yates algorithm)
 function shuffleArray(array) {
     for (let i = array.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -149,32 +149,46 @@ function shuffleArray(array) {
     }
 }
 
-// --- Name Input and Screen Flow ---
 function validateNameAndStartQuiz() {
     const inputName = userNameInput.value.trim();
     if (inputName === '') {
         nameInputMessage.textContent = "আপনার নাম লিখুন কুইজ শুরু করার জন্য।";
         return;
     }
-    userName = inputName; // ব্যবহারকারীর নাম সংরক্ষণ করুন
-    nameInputMessage.textContent = ''; // মেসেজ মুছে ফেলুন
-
+    userName = inputName;
+    nameInputMessage.textContent = '';
     startQuiz();
 }
+
+// --- নতুন ফাংশন: স্কোর চেক করার জন্য নাম যাচাই ---
+function validateNameAndShowScores() {
+    const inputName = userNameInput.value.trim();
+    if (inputName === '') {
+        nameInputMessage.textContent = "স্কোর দেখার জন্য আপনার নাম লিখুন।";
+        return;
+    }
+    userName = inputName; // নামটি সেভ করুন
+    nameInputMessage.textContent = '';
+    fetchAndShowScores(userName);
+}
+// --- নতুন ফাংশন শেষ ---
+
 
 function showNameInputScreen() {
     startScreen.classList.remove('active');
     nameInputScreen.classList.add('active');
 }
 
-
 function startQuiz() { 
-    // Shuffle questions at the start of the quiz
     shuffleArray(questions); 
     questions.forEach(q => shuffleArray(q.options)); 
 
     nameInputScreen.classList.remove('active');
     quizScreen.classList.add('active');
+
+    // কুইজ শুরুতেই একটি ইউনিক কী তৈরি করুন
+    quizAttemptKey = database.ref('quizResults/' + QUIZ_ID).push().key;
+
     resetQuizState(); 
     loadQuestion();
     scoreDisplayElem.textContent = score;
@@ -186,26 +200,21 @@ function resetQuizState() {
     correctCount = 0;
     wrongCount = 0;
     skippedCount = 0;
-    // Reset user answers and status for each question
     questions.forEach(q => {
         q.userAnswer = null;
         q.status = null;
     });
-    clearInterval(questionTimerInterval); // নিশ্চিত করুন কোনো টাইমার চলছে না
+    clearInterval(questionTimerInterval);
 }
 
-
 function updateQuestionTimerDisplay() {
-    // r = 40, stroke = 7. (90 - 7) / 2 = 41.5 (Use r=40 from original)
     const newCircumference = 2 * Math.PI * 40; 
     progressRingBar.style.strokeDasharray = newCircumference;
     
     questionTimerTextElem.textContent = questionTimeLeft;
-
     const offset = newCircumference - (questionTimeLeft / questionTimeLimit) * newCircumference;
     progressRingBar.style.strokeDashoffset = offset;
 
-    // Change color based on time left
     if (questionTimeLeft <= 10) {
         progressRingBar.style.stroke = '#FF6347';
     } else if (questionTimeLeft <= 20) {
@@ -224,14 +233,12 @@ function startQuestionTimer() {
         updateQuestionTimerDisplay();
         if (questionTimeLeft <= 0) {
             clearInterval(questionTimerInterval);
-            // Only proceed if the question hasn't been answered yet
-            if (questions[currentQuestionIndex].status === null) { // Check status
+            if (questions[currentQuestionIndex].status === null) {
                 handleTimeUp();
             }
         }
     }, 1000);
 }
-
 
 function loadQuestion() {
     if (currentQuestionIndex >= questions.length) {
@@ -244,13 +251,11 @@ function loadQuestion() {
     const currentQuestion = questions[currentQuestionIndex];
     questionIndexDisplayElem.textContent = `${currentQuestionIndex + 1} / ${questions.length}`;
 
-    // প্রশ্ন এবং অপশনগুলোকে অ্যানিমেশন করার জন্য ক্লাস যুক্ত করা
-    questionTextBox.innerHTML = currentQuestion.question; // KaTeX-এর জন্য innerHTML
+    questionTextBox.innerHTML = currentQuestion.question;
     optionsContainer.innerHTML = '';
     
-    // Reset and add animation class to question box
     questionTextBox.classList.remove('active');
-    void questionTextBox.offsetWidth; // Trigger reflow
+    void questionTextBox.offsetWidth;
     questionTextBox.classList.add('active');
 
     feedbackMessage.textContent = '';
@@ -270,18 +275,15 @@ function loadQuestion() {
     currentQuestion.options.forEach((option, index) => {
         const button = document.createElement('button');
         button.classList.add('option');
-        button.innerHTML = option; // KaTeX-এর জন্য innerHTML
+        button.innerHTML = option;
         button.addEventListener('click', () => selectOption(button, option));
         optionsContainer.appendChild(button);
-
-        // Add staggered animation delay for each option
         setTimeout(() => {
             button.classList.add('active');
-        }, index * 100); // 100ms delay for each subsequent option
+        }, index * 100);
     });
     enableOptions();
 
-    // KaTeX কে নতুন লোড হওয়া প্রশ্ন ও অপশন রেন্ডার করার নির্দেশ দিন
     if (typeof renderMathInElement === 'function') {
         renderMathInElement(quizScreen, {
             delimiters: [
@@ -294,17 +296,15 @@ function loadQuestion() {
     }
 }
 
-
 function selectOption(selectedButton, selectedAnswer) {
     const currentQuestion = questions[currentQuestionIndex];
-    if (currentQuestion.status !== null) return; // Already answered, do nothing
+    if (currentQuestion.status !== null) return;
 
-    clearInterval(questionTimerInterval); // Stop the timer as soon as an option is selected
-
-    disableOptions(); // Disable options to prevent multiple clicks
+    clearInterval(questionTimerInterval);
+    disableOptions();
 
     const correctAnswer = currentQuestion.answer;
-    currentQuestion.userAnswer = selectedAnswer; // Store user's answer
+    currentQuestion.userAnswer = selectedAnswer;
 
     selectedButton.classList.add('selected');
 
@@ -312,49 +312,48 @@ function selectOption(selectedButton, selectedAnswer) {
         selectedButton.classList.add('correct');
         score += 1;
         correctCount++;
-        currentQuestion.status = 'correct'; // Set status
+        currentQuestion.status = 'correct';
     } else {
         if ("vibrate" in navigator) {
-            navigator.vibrate(200); // 200 milliseconds of vibration
+            navigator.vibrate(200);
         }
         selectedButton.classList.add('wrong');
         wrongCount++;
-        
-        // Highlight the correct answer if the selected one was wrong
         Array.from(optionsContainer.children).forEach(optionBtn => {
-            // KaTeX-এর জন্য innerHTML দিয়ে চেক করুন
             if (optionBtn.innerHTML === correctAnswer) {
                 optionBtn.classList.add('correct');
             }
         });
-        currentQuestion.status = 'wrong'; // Set status
+        currentQuestion.status = 'wrong';
     }
 
     scoreDisplayElem.textContent = score.toFixed(2);
-
-    // Show appropriate buttons
     nextButton.style.display = 'inline-block';
     skipButton.style.display = 'none';
     submitButton.style.display = (currentQuestionIndex === questions.length - 1) ? 'inline-block' : 'none';
-}
 
+    // প্রতিবার উত্তর দেওয়ার পর আংশিক ফলাফল সেভ করুন
+    updatePartialProgress('incomplete');
+}
 
 function handleTimeUp() {
     const currentQuestion = questions[currentQuestionIndex];
-    if (currentQuestion.status !== null) return; // Already answered, do nothing
+    if (currentQuestion.status !== null) return;
 
     skippedCount++;
-    currentQuestion.status = 'skipped'; // Set status
-    currentQuestion.userAnswer = 'কোনো উত্তর দেওয়া হয়নি'; // Indicate skipped
+    currentQuestion.status = 'skipped';
+    currentQuestion.userAnswer = 'কোনো উত্তর দেওয়া হয়নি';
 
-    showAnswer(); // Show the correct answer
-    disableOptions(); // Disable options
+    // সময় শেষ হলেও আংশিক ফলাফল সেভ করুন
+    updatePartialProgress('incomplete');
 
-    // Automatically move to the next question after a short delay
+    showAnswer();
+    disableOptions();
+
     setTimeout(() => {
         currentQuestionIndex++;
         loadQuestion();
-    }, 2000); // 2 seconds delay
+    }, 2000);
 }
 
 function showAnswer() {
@@ -362,19 +361,16 @@ function showAnswer() {
     const correctAnswer = currentQuestion.answer;
 
     Array.from(optionsContainer.children).forEach(optionBtn => {
-        optionBtn.style.pointerEvents = 'none'; // Ensure no further clicks
-        // KaTeX-এর জন্য innerHTML দিয়ে চেক করুন
+        optionBtn.style.pointerEvents = 'none';
         if (optionBtn.innerHTML === correctAnswer) {
-            optionBtn.classList.add('correct'); // Highlight correct answer
+            optionBtn.classList.add('correct');
         }
     });
 
-    // Ensure buttons are correctly displayed after showing answer
     nextButton.style.display = 'inline-block';
     skipButton.style.display = 'none';
     submitButton.style.display = (currentQuestionIndex === questions.length - 1) ? 'inline-block' : 'none';
 }
-
 
 function disableOptions() {
     Array.from(optionsContainer.children).forEach(opt => {
@@ -389,24 +385,24 @@ function enableOptions() {
     });
 }
 
-
 function handleNextQuestion() {
     const currentQuestion = questions[currentQuestionIndex];
-    // If user clicks Next without selecting an option, treat as skipped
     if (currentQuestion.status === null) {
-        clearInterval(questionTimerInterval); // Stop timer
+        clearInterval(questionTimerInterval);
         skippedCount++;
         currentQuestion.status = 'skipped';
         currentQuestion.userAnswer = 'কোনো উত্তর দেওয়া হয়নি';
-        showAnswer(); // Show answer for skipped question
-        disableOptions(); // Disable options
-        // Wait briefly before moving to next question for skipped questions
+        
+        // Next চেপে স্কিপ করলেও সেভ করুন
+        updatePartialProgress('incomplete');
+        
+        showAnswer();
+        disableOptions();
         setTimeout(() => {
             currentQuestionIndex++;
             loadQuestion();
-        }, 1000); // Shorter delay for manual skip
+        }, 1000);
     } else {
-        // If already answered, just move to next
         currentQuestionIndex++;
         loadQuestion();
     }
@@ -414,12 +410,15 @@ function handleNextQuestion() {
 
 function handleSkipQuestion() {
     const currentQuestion = questions[currentQuestionIndex];
-    if (currentQuestion.status !== null) return; // Already answered, do nothing
+    if (currentQuestion.status !== null) return;
 
     clearInterval(questionTimerInterval);
     skippedCount++;
     currentQuestion.status = 'skipped';
     currentQuestion.userAnswer = 'কোনো উত্তর দেওয়া হয়নি';
+
+    // Skip বাটনে ক্লিক করলেও সেভ করুন
+    updatePartialProgress('incomplete');
 
     showAnswer();
     disableOptions();
@@ -427,21 +426,23 @@ function handleSkipQuestion() {
     setTimeout(() => {
         currentQuestionIndex++;
         loadQuestion();
-    }, 1000); // Shorter delay for manual skip
+    }, 1000);
 }
 
-
 function handleSubmitQuiz() {
-    clearInterval(questionTimerInterval); // Stop any running timer
+    clearInterval(questionTimerInterval);
     quizScreen.classList.remove('active');
-    resultScreen.classList.add('active'); // Show the main result screen first
+    resultScreen.classList.add('active');
 
-    // Ensure detailed answers container is hidden initially
+    // --- পরিবর্তন: সঠিক সেকশন দেখানো ---
     detailedAnswersContainer.style.display = 'none';
-    resultSummary.style.display = 'block'; // Show result summary
+    resultSummary.style.display = 'block'; // কুইজের সারাংশ দেখান
+    personalScoresSection.style.display = 'none'; // পার্সোনাল স্কোর হাইড করুন
+    document.querySelector('.ranking-section').style.display = 'block'; // লিডারবোর্ড দেখান
+    // --- পরিবর্তন শেষ ---
 
     const totalPossibleScore = questions.length;
-    const yourPercentage = (score / totalPossibleScore) * 100;
+    const yourPercentage = (totalPossibleScore > 0) ? (score / totalPossibleScore) * 100 : 0;
 
     document.getElementById('finalTotalQuestions').textContent = questions.length;
     document.getElementById('correctAnswers').textContent = correctCount;
@@ -450,51 +451,54 @@ function handleSubmitQuiz() {
     document.getElementById('finalScore').textContent = score.toFixed(2);
     document.getElementById('yourPercentage').textContent = yourPercentage.toFixed(2) + '%';
 
-    // Set percentage bar width
     const percentageBarFill = document.getElementById('percentageBarFill');
     percentageBarFill.style.width = `${yourPercentage}%`;
     if (yourPercentage >= 50) { 
-        percentageBarFill.style.backgroundColor = '#28a745'; // Green
+        percentageBarFill.style.backgroundColor = '#28a745';
     } else {
-        percentageBarFill.style.backgroundColor = '#dc3545'; // Red
+        percentageBarFill.style.backgroundColor = '#dc3545';
     }
 
-    // Firebase-এ ফলাফল সেভ করুন এবং র‍্যাঙ্কিং লোড করুন
-    saveQuizResult();
+    // চূড়ান্ত ফলাফল সেভ করুন 'complete' স্ট্যাটাস দিয়ে
+    updatePartialProgress('complete');
+    
     displayRankings();
 }
 
-// Firebase-এ ফলাফল সেভ করুন
-function saveQuizResult() {
-    if (!userName) {
-        console.error("ব্যবহারকারীর নাম পাওয়া যায়নি। ফলাফল সেভ করা যাবে না।");
-        alert("আপনার নাম ছাড়া ফলাফল সেভ করা যাবে না।");
-        return;
-    }
-    if (!QUIZ_ID) {
-        console.error("Quiz ID পাওয়া যায়নি।");
+
+// --- আংশিক বা সম্পূর্ণ ফলাফল সেভ করার ফাংশন ---
+function updatePartialProgress(status = 'incomplete') {
+    if (!userName || !quizAttemptKey || !QUIZ_ID) {
+        console.error("ব্যবহারকারী বা কুইজ কী প্রস্তুত নয়। সেভ করা যাচ্ছে না।");
         return;
     }
 
-    database.ref('quizResults/' + QUIZ_ID).push({
-        name: userName, 
-        score: score.toFixed(2), 
+    const totalPossibleScore = questions.length;
+    const yourPercentage = (totalPossibleScore > 0) ? (score / totalPossibleScore) * 100 : 0;
+
+    const resultData = {
+        name: userName,
+        score: score.toFixed(2),
         correct: correctCount,
         wrong: wrongCount,
         skipped: skippedCount,
         totalQuestions: questions.length,
+        percentage: yourPercentage.toFixed(2),
+        status: status,
+        lastQuestionIndex: currentQuestionIndex,
         timestamp: new Date().toISOString()
-    })
-    .then(() => {
-        console.log("ফলাফল সফলভাবে Firebase-এ সেভ হয়েছে!");
-    })
-    .catch((error) => {
-        console.error("ফলাফল সেভ করতে সমস্যা হয়েছে:", error);
-        alert("ফলাফল সেভ করতে সমস্যা হয়েছে।");
-    });
+    };
+
+    database.ref('quizResults/' + QUIZ_ID + '/' + quizAttemptKey).set(resultData)
+        .then(() => {
+            console.log(`ফলাফল (স্ট্যাটাস: ${status}) সফলভাবে সেভ হয়েছে!`);
+        })
+        .catch((error) => {
+            console.error("ফলাফল সেভ করতে সমস্যা হয়েছে:", error);
+        });
 }
 
-// Firebase থেকে র‍্যাঙ্কিং লোড এবং প্রদর্শন করুন
+// --- `displayRankings` (লিডারবোর্ড) ফাংশন ---
 function displayRankings() {
     if (!QUIZ_ID) {
         rankListElem.innerHTML = '<li>র‍্যাঙ্কিং লোড করা যায়নি (Quiz ID নেই)।</li>';
@@ -502,12 +506,18 @@ function displayRankings() {
     }
     
     rankListElem.innerHTML = '<li>র‍্যাঙ্কিং লোড হচ্ছে...</li>';
+    document.querySelector('.ranking-section').style.display = 'block';
+
 
     database.ref('quizResults/' + QUIZ_ID).once('value', (snapshot) => {
         const userHighestScores = {}; 
 
         snapshot.forEach((childSnapshot) => {
             const data = childSnapshot.val();
+
+            if (data.status !== 'complete') {
+                return;
+            }
             if (!data.name || typeof data.name !== 'string' || data.name.trim() === '') {
                 return; 
             }
@@ -527,12 +537,11 @@ function displayRankings() {
         });
 
         const rankings = Object.values(userHighestScores);
-
         rankings.sort((a, b) => b.score - a.score);
 
         rankListElem.innerHTML = '';
         if (rankings.length === 0) {
-            rankListElem.innerHTML = '<li>এখনো কোনো র‍্যাঙ্কিং নেই।</li>';
+            rankListElem.innerHTML = '<li>এখনো কোনো সম্পূর্ণ কুইজ জমা পড়েনি।</li>';
         } else {
             rankings.forEach((entry, index) => {
                 const listItem = document.createElement('li');
@@ -547,11 +556,67 @@ function displayRankings() {
     });
 }
 
-// Function to display detailed answers based on category
+// --- নতুন ফাংশন: ইউজারের সব স্কোর দেখানোর জন্য ---
+function fetchAndShowScores(name) {
+    nameInputScreen.classList.remove('active');
+    resultScreen.classList.add('active');
+
+    // ১. অপ্রয়োজনীয় অংশ হাইড করুন
+    resultSummary.style.display = 'none';
+    detailedAnswersContainer.style.display = 'none';
+    
+    // ২. নতুন পার্সোনাল স্কোর সেকশনটি দেখান এবং লোড করুন
+    personalScoresSection.style.display = 'block';
+    personalScoresTitle.textContent = `${name}-এর পূর্ববর্তী স্কোর`;
+    personalScoresList.innerHTML = '<li>আপনার স্কোর লোড হচ্ছে...</li>';
+
+    // ৩. পাবলিক র‍্যাঙ্কিং সেকশনটিও দেখান এবং লোড করুন
+    displayRankings(); // এটি .ranking-section দেখাবে এবং ডেটা আনবে
+
+    // ৪. Firebase থেকে নির্দিষ্ট নামের সব এন্ট্রি খুঁজুন
+    database.ref('quizResults/' + QUIZ_ID).orderByChild('name').equalTo(name).once('value', (snapshot) => {
+        if (!snapshot.exists()) {
+            personalScoresList.innerHTML = '<li>এই কুইজে আপনার কোনো স্কোর খুঁজে পাওয়া যায়নি।</li>';
+            return;
+        }
+
+        const scores = [];
+        snapshot.forEach((childSnapshot) => {
+            scores.push(childSnapshot.val());
+        });
+
+        // নতুন স্কোর প্রথমে দেখানোর জন্য তারিখ অনুযায়ী সাজান
+        scores.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+        personalScoresList.innerHTML = ''; // লোডিং মেসেজ সরান
+        scores.forEach((entry) => {
+            const listItem = document.createElement('li');
+            // তারিখ এবং সময় ফরম্যাট করুন
+            const entryDate = new Date(entry.timestamp).toLocaleString('bn-IN', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+            let status = entry.status === 'complete' ? 'সম্পূর্ণ' : 'অসম্পূর্ণ';
+            listItem.textContent = `স্কোর: ${entry.score} (${status}) - ${entryDate}`;
+            personalScoresList.appendChild(listItem);
+        });
+
+    }).catch((error) => {
+        console.error("স্কোর আনতে সমস্যা হয়েছে:", error);
+        personalScoresList.innerHTML = '<li>ত্রুটির কারণে স্কোর লোড করা যায়নি।</li>';
+    });
+}
+// --- নতুন ফাংশন শেষ ---
+
+
 function displayDetailedQuestions(category) {
-    resultSummary.style.display = 'none'; // Hide summary
-    detailedAnswersContainer.style.display = 'block'; // Show detailed view
-    questionsList.innerHTML = ''; // Clear previous list
+    resultSummary.style.display = 'none';
+    personalScoresSection.style.display = 'none'; // <-- হাইড করুন
+    detailedAnswersContainer.style.display = 'block';
+    questionsList.innerHTML = '';
 
     let titleText = '';
     let filteredQuestions = [];
@@ -604,7 +669,7 @@ function displayDetailedQuestions(category) {
             <div class="question-header">
                 <span class="question-number">${questionNumber}.</span>
                 <span class="question-text">${q.question}</span>
-                <span class="status-indicator ${statusClass}">${statusText}</span>
+                <span class="status-indicator ${statusClass}">${statusClass}</span>
             </div>
             <ul class="detailed-options">
         `;
@@ -630,7 +695,6 @@ function displayDetailedQuestions(category) {
         questionsList.appendChild(listItem);
     });
     
-    // বিস্তারিত উত্তরেও KaTeX রেন্ডার করুন
     if (typeof renderMathInElement === 'function') {
         renderMathInElement(detailedAnswersContainer, {
             delimiters: [
@@ -643,9 +707,8 @@ function displayDetailedQuestions(category) {
     }
 }
 
-
-// Function to go back to result summary
 function backToSummaryScreen() {
-    detailedAnswersContainer.style.display = 'none'; // Hide detailed view
-    resultSummary.style.display = 'block'; // Show summary
+    detailedAnswersContainer.style.display = 'none';
+    personalScoresSection.style.display = 'none'; // <-- হাইড করুন
+    resultSummary.style.display = 'block';
 }

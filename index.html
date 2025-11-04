@@ -14,11 +14,10 @@
     
     <script>
         document.addEventListener("DOMContentLoaded", function() {
-            // এই কোডটি KaTeX-কে $...$ বা \(...\) এর মতো ডিলিমিটার খুঁজতে বলে
-            // কিন্তু আমরা এটি script.js থেকে কল করব প্রতিবার প্রশ্ন লোড হলে
+            // এটি script.js থেকে কল করা হবে
         });
     </script>
-    </head>
+</head>
 <body>
     <div class="quiz-container">
 
@@ -51,7 +50,8 @@
             <div class="input-group">
                 <input type="text" id="userNameInput" placeholder="আপনার নাম" required>
             </div>
-            <button class="button glow-on-hover" id="proceedToStartScreenButton">Next</button>
+            <button class="button glow-on-hover" id="proceedToStartScreenButton">Start Quiz</button>
+            <button class="button" id="checkScoresButton">Check My Scores</button>
             <div id="nameInputMessage" style="color: red; margin-top: 10px;"></div>
         </div>
 
@@ -87,11 +87,8 @@
             </div>
 
             <div class="question-index-display" id="questionIndexDisplay"></div>
-
             <div class="question-text-box" id="questionTextBox"> </div>
-
-            <div class="options-container" id="optionsContainer">
-            </div>
+            <div class="options-container" id="optionsContainer"></div>
             <div class="feedback-message" id="feedbackMessage"></div>
 
             <div class="controls">
@@ -131,6 +128,10 @@
                 <button class="button" id="backToResultsButton">ফলাফলে ফিরে যান</button>
             </div>
 
+            <div class="personal-scores-section" id="personalScoresSection" style="display: none;">
+                <h2 id="personalScoresTitle"></h2>
+                <ol id="personalScoresList"></ol>
+            </div>
             <div class="ranking-section">
                 <h2>Maximum Score</h2>
                 <ol id="rankList"></ol>
